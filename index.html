@@ -2029,6 +2029,12 @@
   });
   /* Debug handle (harmless in production). */
   window.__wol = { get install() { var b = $("installBtn"); return { available: !!deferredInstallPrompt, installed: isAppInstalled(), buttonVisible: !!(b && !b.classList.contains("hidden")) }; } };
+  /* Service worker (2026-11-29): Chrome only fires beforeinstallprompt
+     when the app has a service worker — without it the Install button
+     never appears. sw.js caches nothing; registration is silent on failure. */
+  if ("serviceWorker" in navigator) {
+    try { navigator.serviceWorker.register("sw.js").catch(function () {}); } catch (err) {}
+  }
 
   /* ================= init ================= */
   loadState();
