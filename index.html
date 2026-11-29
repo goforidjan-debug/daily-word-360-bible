@@ -376,7 +376,7 @@
     <div class="card hidden" id="installGuide" style="margin:0.25rem 0 0.75rem;border-left:4px solid var(--tan)">
       <div style="display:flex;gap:0.5rem;align-items:flex-start">
         <div style="flex:1">
-          <p style="margin:0;font-weight:700">Put this app on your home screen</p>
+          <p style="margin:0;font-weight:700">Install Guide</p>
           <p id="installGuideText" style="margin:0.25rem 0 0"></p>
         </div>
         <button type="button" id="installGuideDismiss" aria-label="Dismiss" style="background:none;border:0;font-size:1.25rem;line-height:1;color:var(--dim);cursor:pointer;padding:0 0.25rem">&times;</button>
@@ -2051,7 +2051,7 @@
   }
   function installGuideText() {
     if (isIOSDevice()) return "On iPhone: tap Share, then Add to Home Screen.";
-    return "Tap the \u22ee menu, choose Open in Chrome, then tap the green Install button.";
+    return "Tap the three menu dots at the top of this small browser, then tap Open in Chrome. When the app opens in Chrome, tap the green Install button to install it.";
   }
   function updateInstallGuide() {
     var g = $("installGuide");
