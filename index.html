@@ -373,6 +373,15 @@
         Install app
       </button>
     </div>
+    <div class="card hidden" id="installGuide" style="margin:0.25rem 0 0.75rem;border-left:4px solid var(--tan)">
+      <div style="display:flex;gap:0.5rem;align-items:flex-start">
+        <div style="flex:1">
+          <p style="margin:0;font-weight:700">Put this app on your home screen</p>
+          <p id="installGuideText" style="margin:0.25rem 0 0"></p>
+        </div>
+        <button type="button" id="installGuideDismiss" aria-label="Dismiss" style="background:none;border:0;font-size:1.25rem;line-height:1;color:var(--dim);cursor:pointer;padding:0 0.25rem">&times;</button>
+      </div>
+    </div>
     <div class="card verse-card" id="daily-card">
       <div class="label">TODAY&rsquo;S VERSE</div>
       <blockquote class="verse-text" id="daily-text">Loading today&rsquo;s verse&hellip;</blockquote>
@@ -583,6 +592,7 @@
   var STORE_KEY = "dw360-bible-v1";
   var state = {
     theme: "rose",
+    installGuideDismissed: false,
     lastRead: { book: "genesis", chapter: 1 },
     lastReadSet: false,     // true once the reader has actually opened a chapter
     favorites: {},           // dateKey -> [{ref, text, book, chapter, verse}]
@@ -2010,6 +2020,7 @@
     var b = $("installBtn");
     if (!b) return;
     b.classList.toggle("hidden", !(deferredInstallPrompt && !isAppInstalled()));
+    updateInstallGuide();
   }
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();
@@ -2027,6 +2038,35 @@
     updateInstallBtn();
     try { ev.prompt(); } catch (err) {}
   });
+  /* Install guide card (2026-11-29): when the Install button cannot
+     appear — the gift-card link opened in a viewer browser, or an
+     iPhone, where beforeinstallprompt never fires — the Home screen
+     shows short steps instead. Shows only after a 4-second grace
+     period (so the real button gets its chance first), only when the
+     app is not installed, and never again after the user dismisses it. */
+  var installGuideDelayPassed = false;
+  function isIOSDevice() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent || "") ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+  function installGuideText() {
+    if (isIOSDevice()) return "On iPhone: tap Share, then Add to Home Screen.";
+    return "Tap the \u22ee menu, choose Open in Chrome, then tap the green Install button.";
+  }
+  function updateInstallGuide() {
+    var g = $("installGuide");
+    if (!g) return;
+    var show = installGuideDelayPassed && !isAppInstalled() && !deferredInstallPrompt && !state.installGuideDismissed;
+    g.classList.toggle("hidden", !show);
+    var t = $("installGuideText");
+    if (t) t.textContent = installGuideText();
+  }
+  $("installGuideDismiss").addEventListener("click", function () {
+    state.installGuideDismissed = true;
+    saveState();
+    updateInstallGuide();
+  });
+  setTimeout(function () { installGuideDelayPassed = true; updateInstallGuide(); }, 4000);
   /* Debug handle (harmless in production). */
   window.__wol = { get install() { var b = $("installBtn"); return { available: !!deferredInstallPrompt, installed: isAppInstalled(), buttonVisible: !!(b && !b.classList.contains("hidden")) }; } };
   /* Service worker (2026-11-29): Chrome only fires beforeinstallprompt
