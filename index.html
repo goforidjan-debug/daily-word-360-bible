@@ -346,6 +346,23 @@
 </style>
 </head>
 <body>
+<!-- Daily Word 360 loading splash: full-screen desk photo with gold loading bar; fades out after load. A 4s safety timeout plus a CSS fallback make sure it can never trap the user on the loading screen. -->
+<div id="dw360-splash" aria-hidden="true"><div class="dw360-splash-bar"><div class="dw360-splash-fill" id="dw360-splash-fill"></div></div></div>
+<style>
+  #dw360-splash{position:fixed;inset:0;z-index:9999;background:url('loading-bg.jpg') center/cover no-repeat #141414;transition:opacity .5s ease;animation:dw360-splash-auto .5s ease 4.5s forwards;}
+  #dw360-splash.done{opacity:0;pointer-events:none;}
+  @keyframes dw360-splash-auto{to{opacity:0;visibility:hidden;pointer-events:none;}}
+  .dw360-splash-bar{position:absolute;left:15%;right:15%;bottom:18%;height:6px;border-radius:3px;background:rgba(255,255,255,.28);overflow:hidden;}
+  .dw360-splash-fill{height:100%;width:0;border-radius:3px;background:#D4AF37;transition:width 1.8s ease;}
+</style>
+<script>
+  (function(){
+    function hide(){var s=document.getElementById('dw360-splash');if(s&&!s.classList.contains('done')){s.classList.add('done');setTimeout(function(){if(s.parentNode){s.parentNode.removeChild(s);}},600);}}
+    function start(){var f=document.getElementById('dw360-splash-fill');if(f){requestAnimationFrame(function(){f.style.width='100%';});}setTimeout(hide,1900);}
+    if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',start);}else{start();}
+    setTimeout(hide,4000);
+  })();
+</script>
 <main id="view">
   <!-- HOME -->
   <section class="view active" id="view-home">
