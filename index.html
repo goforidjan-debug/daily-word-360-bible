@@ -723,13 +723,110 @@
   }
   function showTab(name) {
     currentTab = name;
+    currentView = name;
     stopSpeech();
     showView(name);
+    saveView();
   }
   /* Listen is a full player screen, not a tab: it remembers where you came from. */
   function showListen() {
     prevView = currentTab;
     showView("listen");
+    currentView = "listen";
+    saveView();
+  }
+  /* ================= remember where the reader was =================
+     A refresh used to drop the reader back on Home, even from inside a
+     chapter or the Listen player. The current view — tab, reading
+     position (book / chapter / verse), calendar day, and the Listen
+     chapter — is saved on every navigation change in its own
+     localStorage key (never inside the dw360-bible-v1 data), and
+     restored on boot, under the splash, so the saved view is what the
+     splash reveals. This app has no deep links, so there is nothing
+     that takes precedence over the restore. A Listen restore never
+     starts speech on its own — the chapter is shown, paused, and the
+     reader taps Listen to start. Transient overlays (verse sheet,
+     share card, About) are not restored. */
+  var VIEW_KEY = "dw360-bible-view-v1";
+  var currentView = "home"; // home|read|calendar|notes|music|listen — what a reload restores
+  var readState = { book: null, chapter: 0, verse: null }; // Read tab: picker vs open chapter
+  function saveView() {
+    try {
+      var v = { tab: currentView, book: null, chapter: 0, verse: null, day: null, prev: null };
+      if (currentView === "read") {
+        v.book = readState.book; v.chapter = readState.chapter; v.verse = readState.verse;
+      } else if (currentView === "listen") {
+        if (currentBook) { v.book = currentBook.slug; v.chapter = currentChapter; }
+        v.prev = prevView;
+      } else if (currentView === "calendar") {
+        v.day = calSelected;
+      }
+      localStorage.setItem(VIEW_KEY, JSON.stringify(v));
+    } catch (e) { /* private mode: the app still works, it just forgets the view */ }
+  }
+  function loadView() {
+    try {
+      var raw = localStorage.getItem(VIEW_KEY);
+      if (!raw) return null;
+      var v = JSON.parse(raw);
+      if (!v || typeof v !== "object") return null;
+      return v;
+    } catch (e) { return null; }
+  }
+  function restoreView(saved) {
+    var v = saved || loadView();
+    if (!v) { saveView(); return; }
+    var tab = v.tab;
+    if (["home", "read", "calendar", "notes", "music", "listen"].indexOf(tab) === -1) tab = "home";
+    if (tab === "read" || tab === "listen") {
+      var b = v.book ? bookBySlug(v.book) : null;
+      if (!b) {
+        if (tab === "listen") { showTab("home"); saveView(); return; }
+        showTab("read"); saveView(); return;
+      }
+      var ch = parseInt(v.chapter, 10) || 0;
+      if (ch < 1 || ch > b.chapters) ch = 0;
+      var vs = parseInt(v.verse, 10) || 0;
+      if (vs < 1) vs = null;
+      if (tab === "read") {
+        if (ch) { showTab("read"); openChapter(b.slug, ch, vs); }
+        else { openBook(b.slug); showTab("read"); }
+        saveView();
+        return;
+      }
+      /* Listen: a chapter that no longer exists has no player to
+         restore to — Home instead. */
+      if (!ch) { showTab("home"); saveView(); return; }
+      openChapter(b.slug, ch);
+      showListen();
+      var pv = v.prev;
+      prevView = (["home", "read", "calendar", "notes", "music"].indexOf(pv) !== -1) ? pv : "home";
+      /* Show the chapter in the player, paused — never start speech
+         on a reload. Tapping Listen starts it from verse 1. */
+      var fromVerse = vs || 1;
+      loadBook(b.slug).then(function (book) {
+        var verses = book.chapters[ch - 1] || [];
+        if (!verses.length) return;
+        speakState.slug = b.slug;
+        speakState.chapter = ch;
+        speakState.verses = verses;
+        speakState.bookName = book.name;
+        speakState.verse = Math.min(fromVerse, verses.length);
+        speakState.active = false;
+        speakState.paused = false;
+        syncListenUI();
+      }).catch(function () {});
+      saveView();
+      return;
+    }
+    if (tab === "calendar") {
+      showTab("calendar");
+      if (typeof v.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.day)) showDay(v.day, true);
+      saveView();
+      return;
+    }
+    showTab(tab);
+    saveView();
   }
   document.querySelectorAll("nav.tabs button").forEach(function (b) {
     b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); });
@@ -911,6 +1008,7 @@
     var b = bookBySlug(slug);
     if (!b) return;
     currentBook = b;
+    readState = { book: slug, chapter: 0, verse: null };
     $("book-picker").hidden = true;
     $("chapter-picker").hidden = false;
     $("chapter-book-name").textContent = b.name + " — choose a chapter";
@@ -928,18 +1026,22 @@
     }
     $("chapter-card").hidden = true;
     stopSpeech();
+    saveView();
   }
   $("back-to-books").addEventListener("click", function () {
     $("book-picker").hidden = false;
     $("chapter-picker").hidden = true;
     $("chapter-card").hidden = true;
     stopSpeech();
+    readState = { book: null, chapter: 0, verse: null };
+    saveView();
   });
   function openChapter(slug, chapter, scrollVerse) {
     var b = bookBySlug(slug);
     if (!b) return;
     currentBook = b;
     currentChapter = chapter;
+    readState = { book: slug, chapter: chapter, verse: scrollVerse || null };
     state.lastRead = { book: slug, chapter: chapter };
     state.lastReadSet = true;
     saveState();
@@ -971,6 +1073,7 @@
     }).catch(function () {
       $("chapter-verses").innerHTML = '<p class="dim">This chapter could not be loaded. Please check your connection and try again.</p>';
     });
+    saveView();
   }
   function renderChapterVerses(book, chapter) {
     var box = $("chapter-verses");
@@ -1619,6 +1722,7 @@
     }
     if (!keepGrid) renderCalendar();
     card.scrollIntoView({ block: "nearest" });
+    saveView();
   }
   function renderAllFavs() {
     var keys = Object.keys(state.favorites).sort();
@@ -1637,18 +1741,21 @@
     if (calCursor.m < 0) { calCursor.m = 11; calCursor.y--; }
     calSelected = null; $("day-card").hidden = true;
     renderCalendar();
+    saveView();
   });
   $("cal-next").addEventListener("click", function () {
     calCursor.m++;
     if (calCursor.m > 11) { calCursor.m = 0; calCursor.y++; }
     calSelected = null; $("day-card").hidden = true;
     renderCalendar();
+    saveView();
   });
   $("cal-today").addEventListener("click", function () {
     var n = new Date();
     calCursor = { y: n.getFullYear(), m: n.getMonth() };
     calSelected = null; $("day-card").hidden = true;
     renderCalendar();
+    saveView();
   });
   /* ================= notes ================= */
   /* One flowing entry for free notes and verse notes alike — the separate
@@ -2113,10 +2220,15 @@
      the saved choice for returning users. */
   syncSpeedChips();
   $("audio-autoplay").checked = state.settings.autoAdvance !== false;
+  /* Snapshot the remembered view before the book index loads — the
+     restore needs BOOKS, so it runs once the index is in, still under
+     the loading splash. */
+  var savedView = loadView();
   fetchJSON("books.json").then(function (idx) {
     BOOKS = Array.isArray(idx) ? idx : (idx.books || []);
     renderBookPicker();
     renderContinue();
+    restoreView(savedView);
     startSearchPrefetch();
   }).catch(function () {
     $("search-status").textContent = "The Bible index could not be loaded. Please check your connection and reload.";
